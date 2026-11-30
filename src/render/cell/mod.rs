@@ -182,7 +182,7 @@ impl CellRenderer {
             input.lyrics.reserve_interlude_space,
         );
         let auto_desired = if kind == SyncKind::Static {
-            input.unsynced_offset(layout.total as f64, area.height as f64, 1.0)
+            input.unsynced_offset(layout.total as f64, layout.total as f64, area.height as f64, 1.0)
         } else {
             spacing.tops.get(target).copied().unwrap_or(0.0) - anchor
         };

@@ -720,6 +720,24 @@ impl PixelRenderer {
         Some(m)
     }
 
+    fn content_extent(&self, input: &FrameInput, lyrics: Rect, x0: f32, cw: f32, ch: f32) -> f32 {
+        let Some(l) = self.layout.as_ref() else { return 0.0 };
+        let col = (x0 / cw).round() as u16;
+        let width = (lyrics.x + lyrics.width).saturating_sub(col + 2);
+        let rows = crate::render::cell::layout::credit_rows(
+            &input.prepared.lyrics.credits,
+            width,
+            crate::render::cell::layout::Align::Left,
+            input.appearance.show_header,
+        )
+        .len();
+        if rows > 0 {
+            (l.credits_top / ch).ceil() * ch + rows as f32 * ch
+        } else {
+            l.blocks.last().map(|b| b.top + b.height).unwrap_or(0.0)
+        }
+    }
+
     pub fn render(&mut self, input: &FrameInput, prepared_id: usize, screen: Rect, lyrics: Rect, cell: (f32, f32)) -> PixelFrame {
         let (cw, ch) = cell;
         let w = ((screen.width + BLEED_CELLS) as f32 * cw).round().max(1.0) as usize;
@@ -780,7 +798,8 @@ impl PixelRenderer {
         };
         let item_tops = spacing.tops.clone();
         let auto_desired = if kind == SyncKind::Static {
-            input.unsynced_offset(total as f64, lh as f64, ch as f64)
+            let extent = self.content_extent(input, lyrics, x0, cw, ch);
+            input.unsynced_offset(extent as f64, total as f64, lh as f64, ch as f64)
         } else {
             item_tops.get(target).copied().unwrap_or(0.0) - anchor
         };
