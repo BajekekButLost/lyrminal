@@ -322,6 +322,29 @@ impl App {
         self.track.as_ref().map(|t| t.query().key())
     }
 
+    fn carry_over_track_state(&mut self, old: Option<String>) {
+        let (Some(old), Some(new)) = (old, self.track_key()) else { return };
+        if old == new {
+            return;
+        }
+        let mut moved = false;
+        if !self.state.choices.contains_key(&new)
+            && let Some(choice) = self.state.choices.remove(&old)
+        {
+            self.state.choices.insert(new.clone(), choice);
+            moved = true;
+        }
+        if !self.state.offsets.contains_key(&new)
+            && let Some(offset) = self.state.offsets.remove(&old)
+        {
+            self.state.offsets.insert(new, offset);
+            moved = true;
+        }
+        if moved {
+            self.state.save();
+        }
+    }
+
     pub fn track_offset_ms(&self) -> i64 {
         self.track_key().map(|k| self.state.offset_for(&k)).unwrap_or(0)
     }
@@ -561,7 +584,9 @@ impl App {
                         let art_changed = self.track.as_ref().map(|o| &o.art_url) != Some(&t.art_url);
                         let length_changed = self.track.as_ref().map(|o| o.length) != Some(t.length);
                         if art_changed || length_changed {
+                            let old_key = self.track_key();
                             self.track = Some(t.clone());
+                            self.carry_over_track_state(old_key);
                         }
                         if art_changed {
                             self.load_artwork();
@@ -2431,6 +2456,37 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert!(app.quit);
         assert_eq!(app.restart_into, Some(path));
+    }
+
+    #[tokio::test]
+    async fn a_late_song_length_keeps_the_track_settings() {
+        let state = std::env::temp_dir().join(format!("lyrminal-state-test-{}.json", std::process::id()));
+        crate::config::set_state_file(state);
+        let with_length = |length: Option<f64>| {
+            let PlayerEvent::Active(Some(mut s)) = snapshot() else { unreachable!() };
+            s.track.as_mut().unwrap().length = length;
+            PlayerEvent::Active(Some(s))
+        };
+        let mut app = app();
+        app.guide = None;
+        app.on_player(with_length(None));
+        let unknown = app.track_key().unwrap();
+        app.state.set_offset(&unknown, 200);
+        app.on_player(with_length(Some(30.0)));
+        let known = app.track_key().unwrap();
+        assert_ne!(unknown, known);
+        assert_eq!(app.state.offset_for(&known), 200);
+        assert_eq!(app.state.offset_for(&unknown), 0);
+        assert_eq!(app.track_offset_ms(), 200);
+
+        let mut other = super::tests::app();
+        other.guide = None;
+        other.on_player(with_length(None));
+        other.state.set_offset(&unknown, 200);
+        other.state.set_offset(&known, 50);
+        other.on_player(with_length(Some(30.0)));
+        assert_eq!(other.track_offset_ms(), 50);
+        assert_eq!(other.state.offset_for(&unknown), 200);
     }
 
     #[tokio::test]
