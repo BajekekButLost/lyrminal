@@ -182,7 +182,8 @@ impl CellRenderer {
             input.lyrics.reserve_interlude_space,
         );
         let auto_desired = if kind == SyncKind::Static {
-            input.unsynced_offset(layout.total as f64, layout.total as f64, area.height as f64, 1.0)
+            let extent = layout.blocks.iter().rev().find(|b| !b.rows.is_empty()).map(|b| b.top + b.rows.len()).unwrap_or(0);
+            input.unsynced_offset(extent as f64, layout.total as f64, area.height as f64, 1.0)
         } else {
             spacing.tops.get(target).copied().unwrap_or(0.0) - anchor
         };
@@ -664,4 +665,47 @@ fn put(buf: &mut Buffer, x: u16, y: u16, symbol: &str, ink: Ink, input: &FrameIn
     }
     style = style.add_modifier(m);
     buf.set_string(x, y, symbol, style);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{AppearanceConfig, LyricsConfig, ScrollConfig};
+    use crate::lyrics::Credits;
+    use crate::lyrics::process::{PrepareOptions, prepare};
+    use crate::render::Follow;
+    use crate::theme::Theme;
+
+    #[test]
+    fn a_single_unsynced_line_keeps_its_top_margin() {
+        let credits = Credits {
+            provider: crate::providers::lrcmux::NAME.into(),
+            ..Default::default()
+        };
+        let lyrics = crate::lyrics::formats::plain("only line", credits).unwrap();
+        let prepared = prepare(&lyrics, PrepareOptions { interludes: false, interlude_threshold: 3.0, extend_lines: false, join_split_words: false, fix_background: false });
+        let appearance = AppearanceConfig::default();
+        let theme = Theme::build(&appearance, None, None);
+        let lyrics_cfg = LyricsConfig::default();
+        let scroll_cfg = ScrollConfig::default();
+        let follow = Follow::default();
+        let area = Rect::new(0, 0, 40, 3);
+        let mut buf = Buffer::empty(area);
+        let input = FrameInput {
+            prepared: &prepared,
+            t: 50.0,
+            length: 100.0,
+            wall: 0.0,
+            dt: 1.0 / 60.0,
+            theme: &theme,
+            appearance: &appearance,
+            lyrics: &lyrics_cfg,
+            scroll: &scroll_cfg,
+            follow: &follow,
+            screen_height: 3,
+            show_cursor: false,
+        };
+        let info = CellRenderer::default().render(&input, 1, area, &mut buf);
+        assert_eq!(info.base, -1.0);
+    }
 }
