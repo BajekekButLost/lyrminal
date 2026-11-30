@@ -1539,6 +1539,7 @@ impl App {
                         "The song changed, so the temporary lyrics were dropped".to_string()
                     }
                 } else {
+                    let key = if current { self.track_key().unwrap_or(key) } else { key };
                     if self.state.choices.remove(&key).is_some() {
                         self.state.save();
                     }
@@ -1567,9 +1568,10 @@ impl App {
                 selection,
             } => {
                 let title = resolution.candidate.title.clone();
+                let current = self.track_identity.as_deref() == Some(identity.as_str());
+                let key = if current { self.track_key().unwrap_or(key) } else { key };
                 self.state.choices.insert(key, resolution.candidate.clone());
                 self.state.save();
-                let current = self.track_identity.as_deref() == Some(identity.as_str());
                 let newer = selection != self.selection;
                 if current && !newer {
                     self.temporary = None;
