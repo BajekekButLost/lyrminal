@@ -19,6 +19,7 @@ pub struct Follow {
 pub struct FrameInput<'a> {
     pub prepared: &'a Prepared,
     pub t: f64,
+    pub length: f64,
     pub wall: f64,
     pub dt: f64,
     pub theme: &'a Theme,
@@ -35,7 +36,15 @@ impl FrameInput<'_> {
         self.appearance.style
     }
 
+    pub fn unsynced_offset(&self, top: f64, bottom: f64) -> f64 {
+        let progress = if self.length > 0.0 { (self.t / self.length).clamp(0.0, 1.0) } else { 0.0 };
+        top + (bottom - top).max(0.0) * progress
+    }
+
     pub fn scroll_mode(&self) -> scroll::ScrollMode {
+        if self.prepared.lyrics.kind == crate::lyrics::SyncKind::Static {
+            return scroll::ScrollMode::Rigid;
+        }
         match self.scroll.animation {
             ScrollAnimation::Staggered => scroll::ScrollMode::Ripple,
             ScrollAnimation::Smooth => scroll::ScrollMode::Rigid,

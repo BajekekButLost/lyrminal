@@ -403,7 +403,6 @@ impl App {
             self.dirty = true;
         }
         if self.follow.manual
-            && !matches!(&self.lyrics, LyricsState::Ready { prepared, .. } if prepared.lyrics.kind == SyncKind::Static)
             && self.last_scroll.elapsed().as_secs_f64() > self.cfg.lyrics.resume_follow_secs
             && matches!(self.overlay, Overlay::None)
         {

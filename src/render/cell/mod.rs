@@ -182,11 +182,11 @@ impl CellRenderer {
             input.lyrics.reserve_interlude_space,
         );
         let auto_desired = if kind == SyncKind::Static {
-            -1.0
+            input.unsynced_offset(-1.0, layout.total as f64 - area.height as f64 + 1.0)
         } else {
             spacing.tops.get(target).copied().unwrap_or(0.0) - anchor
         };
-        let manual = input.follow.manual || kind == SyncKind::Static;
+        let manual = input.follow.manual;
         let desired = if manual { input.follow.offset } else { auto_desired };
         self.scroller.update(ScrollInput {
             now: input.wall,

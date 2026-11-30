@@ -780,11 +780,11 @@ impl PixelRenderer {
         };
         let item_tops = spacing.tops.clone();
         let auto_desired = if kind == SyncKind::Static {
-            -(ch as f64)
+            input.unsynced_offset(-(ch as f64), total as f64 - lh as f64 + ch as f64)
         } else {
             item_tops.get(target).copied().unwrap_or(0.0) - anchor
         };
-        let manual = input.follow.manual || kind == SyncKind::Static;
+        let manual = input.follow.manual;
         let desired = if manual { input.follow.offset * ch as f64 } else { auto_desired };
         self.scroller.update(ScrollInput {
             now: input.wall,
@@ -1514,6 +1514,7 @@ mod tests {
                 let input = FrameInput {
                     prepared: &prepared,
                     t: t - 0.5 + frame as f64 / 60.0,
+                    length: 0.0,
                     wall: frame as f64 / 60.0,
                     dt: 1.0 / 60.0,
                     theme: &theme,
@@ -1560,6 +1561,7 @@ mod tests {
                     let input = FrameInput {
                         prepared: &prepared,
                         t,
+                        length: 0.0,
                         wall: frame as f64 / 60.0,
                         dt: 1.0 / 60.0,
                         theme: &theme,
