@@ -473,7 +473,7 @@ fn status(step: Step, app: &App, found_at: Option<Instant>) -> Vec<(Tone, String
                 }
                 LyricsState::Unsupported(what) => out.push((Tone::Bad, format!("✗ {what}: there are no lyrics for this, play a song"))),
                 LyricsState::Waiting | LyricsState::Loading => out.push((Tone::Wait, format!("{spin} Looking for lyrics for “{title}”…"))),
-                LyricsState::NotFound(_) => {
+                LyricsState::NotFound => {
                     out.push((Tone::Bad, format!("✗ No lyrics found for “{title}”")));
                     out.push((Tone::Note, "Try another song, press s to search every provider, or L to add your own lyrics.".into()));
                 }

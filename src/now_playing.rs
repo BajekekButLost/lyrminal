@@ -76,7 +76,7 @@ fn lyrics_state(app: &App) -> &'static str {
         LyricsState::Unsupported(_) => "unsupported",
         LyricsState::Waiting | LyricsState::Loading => "loading",
         LyricsState::Ready { .. } => "ready",
-        LyricsState::NotFound(_) => "not found",
+        LyricsState::NotFound => "not found",
     }
 }
 

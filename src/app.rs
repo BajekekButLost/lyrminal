@@ -11,7 +11,7 @@ use crate::lyrics::{Lyrics, SyncKind};
 use crate::player::clock::PlaybackClock;
 use crate::player::{MediaKind, PlayerCommand, PlayerEvent, PlayerInfo, Snapshot, Status, TrackMeta};
 use crate::providers::cache::Cache;
-use crate::providers::resolve::{self, Attempt, Outcome, Resolution};
+use crate::providers::resolve::{self, Outcome, Resolution};
 use crate::providers::{Candidate, RateLimit, Registry, TrackQuery, ordered_ids};
 use crate::render::{FrameInfo, Follow};
 use crate::render::cell::CellRenderer;
@@ -42,7 +42,7 @@ pub enum LyricsState {
         prepared: Arc<Prepared>,
         id: usize,
     },
-    NotFound(Vec<Attempt>),
+    NotFound,
 }
 
 pub enum SyncRow {
@@ -322,6 +322,29 @@ impl App {
         self.track.as_ref().map(|t| t.query().key())
     }
 
+    fn carry_over_track_state(&mut self, old: Option<String>) {
+        let (Some(old), Some(new)) = (old, self.track_key()) else { return };
+        if old == new {
+            return;
+        }
+        let mut moved = false;
+        if !self.state.choices.contains_key(&new)
+            && let Some(choice) = self.state.choices.remove(&old)
+        {
+            self.state.choices.insert(new.clone(), choice);
+            moved = true;
+        }
+        if !self.state.offsets.contains_key(&new)
+            && let Some(offset) = self.state.offsets.remove(&old)
+        {
+            self.state.offsets.insert(new, offset);
+            moved = true;
+        }
+        if moved {
+            self.state.save();
+        }
+    }
+
     pub fn track_offset_ms(&self) -> i64 {
         self.track_key().map(|k| self.state.offset_for(&k)).unwrap_or(0)
     }
@@ -402,8 +425,10 @@ impl App {
             self.toast = None;
             self.dirty = true;
         }
+        let nothing_to_follow = self.clock.duration.is_none_or(|d| d <= 0.0)
+            && matches!(&self.lyrics, LyricsState::Ready { prepared, .. } if prepared.lyrics.kind == SyncKind::Static);
         if self.follow.manual
-            && !matches!(&self.lyrics, LyricsState::Ready { prepared, .. } if prepared.lyrics.kind == SyncKind::Static)
+            && !nothing_to_follow
             && self.last_scroll.elapsed().as_secs_f64() > self.cfg.lyrics.resume_follow_secs
             && matches!(self.overlay, Overlay::None)
         {
@@ -438,7 +463,7 @@ impl App {
         }
         let q = track.query();
         if !q.is_searchable() && q.spotify_id.is_none() {
-            self.lyrics = LyricsState::NotFound(Vec::new());
+            self.lyrics = LyricsState::NotFound;
             return;
         }
         self.generation += 1;
@@ -555,11 +580,17 @@ impl App {
                     self.clock.duration = s.track.as_ref().and_then(|t| t.length);
                     self.clock.set_playing(playing, s.rate, s.sampled_at);
                     self.clock.sample(s.position, s.sampled_at, status_changed);
-                    if let Some(t) = &s.track
-                        && self.track.as_ref().map(|o| &o.art_url) != Some(&t.art_url)
-                    {
-                        self.track = Some(t.clone());
-                        self.load_artwork();
+                    if let Some(t) = &s.track {
+                        let art_changed = self.track.as_ref().map(|o| &o.art_url) != Some(&t.art_url);
+                        let length_changed = self.track.as_ref().map(|o| o.length) != Some(t.length);
+                        if art_changed || length_changed {
+                            let old_key = self.track_key();
+                            self.track = Some(t.clone());
+                            self.carry_over_track_state(old_key);
+                        }
+                        if art_changed {
+                            self.load_artwork();
+                        }
                     }
                 }
                 self.snapshot = Some(s);
@@ -583,7 +614,7 @@ impl App {
                 }
                 match outcome.result {
                     Some(res) => self.install(res),
-                    None => self.lyrics = LyricsState::NotFound(outcome.attempts),
+                    None => self.lyrics = LyricsState::NotFound,
                 }
                 self.notify_rate_limits(&outcome.rate_limits);
             }
@@ -1279,11 +1310,11 @@ impl App {
         let providers_changed = json(&self.cfg.providers) != json(&old.providers);
         if providers_changed {
             self.registry = Registry::from_config(&self.cfg, &self.client);
-            if matches!(self.lyrics, LyricsState::NotFound(_) | LyricsState::Ready { .. }) && self.track.is_some() {
+            if matches!(self.lyrics, LyricsState::NotFound | LyricsState::Ready { .. }) && self.track.is_some() {
                 let manual = matches!(&self.lyrics, LyricsState::Ready { resolution, .. } if resolution.manual);
                 let order_changed = ordered_ids(&self.cfg) != ordered_ids(old) || self.cfg.providers.disabled != old.providers.disabled;
                 let key_changed = self.cfg.providers.spicy_lyrics.effective_key() != old.providers.spicy_lyrics.effective_key();
-                if !manual && (order_changed || key_changed || matches!(self.lyrics, LyricsState::NotFound(_))) {
+                if !manual && (order_changed || key_changed || matches!(self.lyrics, LyricsState::NotFound)) {
                     self.schedule_fetch(Duration::from_millis(600));
                 }
             }
@@ -1508,6 +1539,7 @@ impl App {
                         "The song changed, so the temporary lyrics were dropped".to_string()
                     }
                 } else {
+                    let key = if current { self.track_key().unwrap_or(key) } else { key };
                     if self.state.choices.remove(&key).is_some() {
                         self.state.save();
                     }
@@ -1536,9 +1568,10 @@ impl App {
                 selection,
             } => {
                 let title = resolution.candidate.title.clone();
+                let current = self.track_identity.as_deref() == Some(identity.as_str());
+                let key = if current { self.track_key().unwrap_or(key) } else { key };
                 self.state.choices.insert(key, resolution.candidate.clone());
                 self.state.save();
-                let current = self.track_identity.as_deref() == Some(identity.as_str());
                 let newer = selection != self.selection;
                 if current && !newer {
                     self.temporary = None;
@@ -2428,6 +2461,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_late_song_length_keeps_the_track_settings() {
+        let state = std::env::temp_dir().join(format!("lyrminal-state-test-{}.json", std::process::id()));
+        crate::config::set_state_file(state);
+        let with_length = |length: Option<f64>| {
+            let PlayerEvent::Active(Some(mut s)) = snapshot() else { unreachable!() };
+            s.track.as_mut().unwrap().length = length;
+            PlayerEvent::Active(Some(s))
+        };
+        let mut app = app();
+        app.guide = None;
+        app.on_player(with_length(None));
+        let unknown = app.track_key().unwrap();
+        app.state.set_offset(&unknown, 200);
+        app.on_player(with_length(Some(30.0)));
+        let known = app.track_key().unwrap();
+        assert_ne!(unknown, known);
+        assert_eq!(app.state.offset_for(&known), 200);
+        assert_eq!(app.state.offset_for(&unknown), 0);
+        assert_eq!(app.track_offset_ms(), 200);
+
+        let mut other = super::tests::app();
+        other.guide = None;
+        other.on_player(with_length(None));
+        other.state.set_offset(&unknown, 200);
+        other.state.set_offset(&known, 50);
+        other.on_player(with_length(Some(30.0)));
+        assert_eq!(other.track_offset_ms(), 50);
+        assert_eq!(other.state.offset_for(&unknown), 200);
+    }
+
+    #[tokio::test]
     async fn a_slow_library_pick_keeps_lyrics_chosen_after_it_started() {
         let state = std::env::temp_dir().join(format!("lyrminal-state-test-{}.json", std::process::id()));
         crate::config::set_state_file(state.clone());
@@ -2497,7 +2561,6 @@ mod tests {
             generation: before,
             outcome: Outcome {
                 result: None,
-                attempts: Vec::new(),
                 rate_limits: Vec::new(),
             },
         });

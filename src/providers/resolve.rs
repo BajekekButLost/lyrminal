@@ -15,16 +15,9 @@ pub struct Resolution {
     pub manual: bool,
 }
 
-#[derive(Debug, Clone)]
-pub struct Attempt {
-    pub provider: String,
-    pub outcome: String,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct Outcome {
     pub result: Option<Resolution>,
-    pub attempts: Vec<Attempt>,
     pub rate_limits: Vec<RateLimit>,
 }
 
@@ -67,14 +60,7 @@ pub async fn resolve(
                 });
                 return out;
             }
-            Err(e) => {
-                let name = super::provider_name(&c.provider);
-                out.rate_limits.extend(e.rate_limit(name));
-                out.attempts.push(Attempt {
-                    provider: name.to_string(),
-                    outcome: format!("chosen sync failed: {e}"),
-                });
-            }
+            Err(e) => out.rate_limits.extend(e.rate_limit(super::provider_name(&c.provider))),
         }
     }
     let key = q.key();
@@ -87,8 +73,8 @@ pub async fn resolve(
             let key = &key;
             let limits = &limits;
             async move {
-                if let Err(reason) = p.ready() {
-                    return (p.name(), Err(reason));
+                if p.ready().is_err() {
+                    return None;
                 }
                 let cacheable = super::cacheable(p.id());
                 let cached = if bypass_cache || !cacheable { None } else { cache.get_lookup(p.id(), key) };
@@ -104,58 +90,29 @@ pub async fn resolve(
                         r
                     }
                 };
-                (p.name(), Ok(looked))
+                Some(looked)
             }
         })
         .collect();
     let mut best: Option<Resolution> = None;
-    while let Some((name, looked)) = lookups.next().await {
-        let looked = match looked {
-            Ok(looked) => looked,
-            Err(reason) => {
-                out.attempts.push(Attempt {
-                    provider: name.into(),
-                    outcome: format!("skipped: {reason}"),
-                });
-                continue;
-            }
+    while let Some(looked) = lookups.next().await {
+        let Some(Ok(Some((candidate, lyrics)))) = looked else { continue };
+        let res = Resolution {
+            candidate,
+            lyrics,
+            manual: false,
         };
-        match looked {
-            Ok(Some((candidate, lyrics))) => {
-                out.attempts.push(Attempt {
-                    provider: name.into(),
-                    outcome: if lyrics.instrumental {
-                        "instrumental".into()
-                    } else {
-                        lyrics.kind.label().into()
-                    },
-                });
-                let res = Resolution {
-                    candidate,
-                    lyrics,
-                    manual: false,
-                };
-                if !registry.prefer_synced {
-                    out.result = Some(res);
-                    out.rate_limits.extend(take_limits());
-                    return out;
-                }
-                let trusted = trusted_local(registry, &res.candidate);
-                if best.as_ref().is_none_or(|b| score(&res.lyrics) > score(&b.lyrics)) {
-                    best = Some(res);
-                }
-                if trusted || best.as_ref().is_some_and(|b| score(&b.lyrics) == SyncKind::Syllable.rank()) {
-                    break;
-                }
-            }
-            Ok(None) => out.attempts.push(Attempt {
-                provider: name.into(),
-                outcome: "no match".into(),
-            }),
-            Err(e) => out.attempts.push(Attempt {
-                provider: name.into(),
-                outcome: e.to_string(),
-            }),
+        if !registry.prefer_synced {
+            out.result = Some(res);
+            out.rate_limits.extend(take_limits());
+            return out;
+        }
+        let trusted = trusted_local(registry, &res.candidate);
+        if best.as_ref().is_none_or(|b| score(&res.lyrics) > score(&b.lyrics)) {
+            best = Some(res);
+        }
+        if trusted || best.as_ref().is_some_and(|b| score(&b.lyrics) == SyncKind::Syllable.rank()) {
+            break;
         }
     }
     out.result = best;

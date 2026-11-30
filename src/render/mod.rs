@@ -19,6 +19,7 @@ pub struct Follow {
 pub struct FrameInput<'a> {
     pub prepared: &'a Prepared,
     pub t: f64,
+    pub length: f64,
     pub wall: f64,
     pub dt: f64,
     pub theme: &'a Theme,
@@ -35,7 +36,14 @@ impl FrameInput<'_> {
         self.appearance.style
     }
 
+    pub fn unsynced_offset(&self, extent: f64, total: f64, viewport: f64, margin: f64) -> f64 {
+        unsynced_offset(self.t, self.length, extent, total, viewport, margin)
+    }
+
     pub fn scroll_mode(&self) -> scroll::ScrollMode {
+        if self.prepared.lyrics.kind == crate::lyrics::SyncKind::Static {
+            return scroll::ScrollMode::Rigid;
+        }
         match self.scroll.animation {
             ScrollAnimation::Staggered => scroll::ScrollMode::Ripple,
             ScrollAnimation::Smooth => scroll::ScrollMode::Rigid,
@@ -59,6 +67,15 @@ impl FrameInput<'_> {
             .unwrap_or(0.5);
         (target, silence)
     }
+}
+
+fn unsynced_offset(t: f64, length: f64, extent: f64, total: f64, viewport: f64, margin: f64) -> f64 {
+    let top = -margin;
+    if extent + margin <= viewport || length <= 0.0 {
+        return top;
+    }
+    let bottom = total - viewport + margin;
+    top + (bottom - top) * (t / length).clamp(0.0, 1.0)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -101,4 +118,33 @@ pub struct LinkSpan {
     pub fg: Rgb,
     pub bg: Option<Rgb>,
     pub bold: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unsynced_offset;
+
+    #[test]
+    fn unsynced_lyrics_that_fit_stay_at_the_top() {
+        assert_eq!(unsynced_offset(100.0, 200.0, 19.0, 19.0, 20.0, 1.0), -1.0);
+        assert_eq!(unsynced_offset(100.0, 200.0, 5.0, 5.0, 20.0, 1.0), -1.0);
+    }
+
+    #[test]
+    fn unsynced_padding_does_not_count_towards_fitting() {
+        assert_eq!(unsynced_offset(100.0, 200.0, 18.0, 21.0, 20.0, 1.0), -1.0);
+    }
+
+    #[test]
+    fn unsynced_lyrics_scroll_from_top_to_bottom() {
+        assert_eq!(unsynced_offset(0.0, 200.0, 50.0, 50.0, 20.0, 1.0), -1.0);
+        assert_eq!(unsynced_offset(100.0, 200.0, 50.0, 50.0, 20.0, 1.0), 15.0);
+        assert_eq!(unsynced_offset(250.0, 200.0, 50.0, 50.0, 20.0, 1.0), 31.0);
+        assert_eq!(unsynced_offset(200.0, 200.0, 48.0, 50.0, 20.0, 1.0), 31.0);
+    }
+
+    #[test]
+    fn unsynced_lyrics_wait_for_a_length() {
+        assert_eq!(unsynced_offset(100.0, 0.0, 50.0, 50.0, 20.0, 1.0), -1.0);
+    }
 }
