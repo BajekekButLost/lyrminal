@@ -11,7 +11,7 @@ use crate::lyrics::{Lyrics, SyncKind};
 use crate::player::clock::PlaybackClock;
 use crate::player::{MediaKind, PlayerCommand, PlayerEvent, PlayerInfo, Snapshot, Status, TrackMeta};
 use crate::providers::cache::Cache;
-use crate::providers::resolve::{self, Attempt, Outcome, Resolution};
+use crate::providers::resolve::{self, Outcome, Resolution};
 use crate::providers::{Candidate, RateLimit, Registry, TrackQuery, ordered_ids};
 use crate::render::{FrameInfo, Follow};
 use crate::render::cell::CellRenderer;
@@ -42,7 +42,7 @@ pub enum LyricsState {
         prepared: Arc<Prepared>,
         id: usize,
     },
-    NotFound(Vec<Attempt>),
+    NotFound,
 }
 
 pub enum SyncRow {
@@ -438,7 +438,7 @@ impl App {
         }
         let q = track.query();
         if !q.is_searchable() && q.spotify_id.is_none() {
-            self.lyrics = LyricsState::NotFound(Vec::new());
+            self.lyrics = LyricsState::NotFound;
             return;
         }
         self.generation += 1;
@@ -583,7 +583,7 @@ impl App {
                 }
                 match outcome.result {
                     Some(res) => self.install(res),
-                    None => self.lyrics = LyricsState::NotFound(outcome.attempts),
+                    None => self.lyrics = LyricsState::NotFound,
                 }
                 self.notify_rate_limits(&outcome.rate_limits);
             }
@@ -1279,11 +1279,11 @@ impl App {
         let providers_changed = json(&self.cfg.providers) != json(&old.providers);
         if providers_changed {
             self.registry = Registry::from_config(&self.cfg, &self.client);
-            if matches!(self.lyrics, LyricsState::NotFound(_) | LyricsState::Ready { .. }) && self.track.is_some() {
+            if matches!(self.lyrics, LyricsState::NotFound | LyricsState::Ready { .. }) && self.track.is_some() {
                 let manual = matches!(&self.lyrics, LyricsState::Ready { resolution, .. } if resolution.manual);
                 let order_changed = ordered_ids(&self.cfg) != ordered_ids(old) || self.cfg.providers.disabled != old.providers.disabled;
                 let key_changed = self.cfg.providers.spicy_lyrics.effective_key() != old.providers.spicy_lyrics.effective_key();
-                if !manual && (order_changed || key_changed || matches!(self.lyrics, LyricsState::NotFound(_))) {
+                if !manual && (order_changed || key_changed || matches!(self.lyrics, LyricsState::NotFound)) {
                     self.schedule_fetch(Duration::from_millis(600));
                 }
             }
@@ -2497,7 +2497,6 @@ mod tests {
             generation: before,
             outcome: Outcome {
                 result: None,
-                attempts: Vec::new(),
                 rate_limits: Vec::new(),
             },
         });

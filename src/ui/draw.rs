@@ -243,7 +243,7 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect) -> Option<Placement> {
             s
         }
         LyricsState::Loading | LyricsState::Waiting => format!("{} looking for lyrics", spinner(app)),
-        LyricsState::NotFound(_) => "no lyrics found".into(),
+        LyricsState::NotFound => "no lyrics found".into(),
         _ => String::new(),
     };
     let mut album = track.album.clone().unwrap_or_default();
@@ -364,15 +364,15 @@ fn draw_lyrics(f: &mut Frame, app: &mut App, area: Rect, now: Instant, dt: f64, 
             let s = spinner(app);
             centered_message(f, &theme, area, vec![Line::from(Span::styled(format!("{s}  Looking for lyrics"), ink(&theme, 0.6)))]);
         }
-        LyricsState::NotFound(attempts) => {
-            let mut lines = vec![title("No lyrics found"), Line::default()];
-            for a in attempts {
-                lines.push(dim(format!("{}: {}", a.provider, a.outcome)));
-            }
-            lines.push(Line::default());
-            lines.push(dim("s: search every provider · L: add your own lyrics · R: try again · Esc: settings".into()));
-            centered_message(f, &theme, area, lines);
-        }
+        LyricsState::NotFound => centered_message(
+            f,
+            &theme,
+            area,
+            vec![
+                title("No lyrics found"),
+                dim("s: search every provider · L: add your own lyrics · R: try again · Esc: settings".into()),
+            ],
+        ),
     }
 }
 
