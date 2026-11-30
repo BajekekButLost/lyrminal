@@ -554,11 +554,15 @@ impl App {
                     self.clock.duration = s.track.as_ref().and_then(|t| t.length);
                     self.clock.set_playing(playing, s.rate, s.sampled_at);
                     self.clock.sample(s.position, s.sampled_at, status_changed);
-                    if let Some(t) = &s.track
-                        && self.track.as_ref().map(|o| &o.art_url) != Some(&t.art_url)
-                    {
-                        self.track = Some(t.clone());
-                        self.load_artwork();
+                    if let Some(t) = &s.track {
+                        let art_changed = self.track.as_ref().map(|o| &o.art_url) != Some(&t.art_url);
+                        let length_changed = self.track.as_ref().map(|o| o.length) != Some(t.length);
+                        if art_changed || length_changed {
+                            self.track = Some(t.clone());
+                        }
+                        if art_changed {
+                            self.load_artwork();
+                        }
                     }
                 }
                 self.snapshot = Some(s);

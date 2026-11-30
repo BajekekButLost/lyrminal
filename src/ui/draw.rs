@@ -290,7 +290,7 @@ fn draw_lyrics(f: &mut Frame, app: &mut App, area: Rect, now: Instant, dt: f64, 
         LyricsState::Ready { .. } => {
             let (prepared, id) = app.prepared().unwrap();
             let t = app.song_time(now);
-            let length = app.track.as_ref().and_then(|t| t.length).unwrap_or(0.0);
+            let length = app.clock.duration.unwrap_or(0.0);
             let wall = app.wall();
             let screen_height = f.area().height;
             let show_cursor = app.cfg.controls.enabled;
