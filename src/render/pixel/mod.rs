@@ -780,7 +780,7 @@ impl PixelRenderer {
         };
         let item_tops = spacing.tops.clone();
         let auto_desired = if kind == SyncKind::Static {
-            input.unsynced_offset(-(ch as f64), total as f64 - lh as f64 + ch as f64)
+            input.unsynced_offset(total as f64, lh as f64, ch as f64)
         } else {
             item_tops.get(target).copied().unwrap_or(0.0) - anchor
         };

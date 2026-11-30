@@ -36,9 +36,8 @@ impl FrameInput<'_> {
         self.appearance.style
     }
 
-    pub fn unsynced_offset(&self, top: f64, bottom: f64) -> f64 {
-        let progress = if self.length > 0.0 { (self.t / self.length).clamp(0.0, 1.0) } else { 0.0 };
-        top + (bottom - top).max(0.0) * progress
+    pub fn unsynced_offset(&self, total: f64, viewport: f64, margin: f64) -> f64 {
+        unsynced_offset(self.t, self.length, total, viewport, margin)
     }
 
     pub fn scroll_mode(&self) -> scroll::ScrollMode {
@@ -68,6 +67,15 @@ impl FrameInput<'_> {
             .unwrap_or(0.5);
         (target, silence)
     }
+}
+
+fn unsynced_offset(t: f64, length: f64, total: f64, viewport: f64, margin: f64) -> f64 {
+    let top = -margin;
+    if total + margin <= viewport || length <= 0.0 {
+        return top;
+    }
+    let bottom = total - viewport + margin;
+    top + (bottom - top) * (t / length).clamp(0.0, 1.0)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -110,4 +118,27 @@ pub struct LinkSpan {
     pub fg: Rgb,
     pub bg: Option<Rgb>,
     pub bold: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unsynced_offset;
+
+    #[test]
+    fn unsynced_lyrics_that_fit_stay_at_the_top() {
+        assert_eq!(unsynced_offset(100.0, 200.0, 19.0, 20.0, 1.0), -1.0);
+        assert_eq!(unsynced_offset(100.0, 200.0, 5.0, 20.0, 1.0), -1.0);
+    }
+
+    #[test]
+    fn unsynced_lyrics_scroll_from_top_to_bottom() {
+        assert_eq!(unsynced_offset(0.0, 200.0, 50.0, 20.0, 1.0), -1.0);
+        assert_eq!(unsynced_offset(100.0, 200.0, 50.0, 20.0, 1.0), 15.0);
+        assert_eq!(unsynced_offset(250.0, 200.0, 50.0, 20.0, 1.0), 31.0);
+    }
+
+    #[test]
+    fn unsynced_lyrics_wait_for_a_length() {
+        assert_eq!(unsynced_offset(100.0, 0.0, 50.0, 20.0, 1.0), -1.0);
+    }
 }
