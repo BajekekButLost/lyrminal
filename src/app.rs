@@ -402,7 +402,10 @@ impl App {
             self.toast = None;
             self.dirty = true;
         }
+        let nothing_to_follow = self.clock.duration.is_none_or(|d| d <= 0.0)
+            && matches!(&self.lyrics, LyricsState::Ready { prepared, .. } if prepared.lyrics.kind == SyncKind::Static);
         if self.follow.manual
+            && !nothing_to_follow
             && self.last_scroll.elapsed().as_secs_f64() > self.cfg.lyrics.resume_follow_secs
             && matches!(self.overlay, Overlay::None)
         {
