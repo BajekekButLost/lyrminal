@@ -36,7 +36,7 @@ These change a setting for one session only. The app shows such a setting with a
 
 On/off settings need `on` or `off` here; `toggle` isn't accepted. A temporary Spicy Lyrics `apiKey` also locks "Use your own key", which it turns on.
 
-Temporary settings only work when starting the app, not with a command. When the in-app updater restarts Lyrminal, they are passed on to the new version.
+Temporary settings only work when starting the app, not with a command.
 
 ## Global options
 
@@ -254,17 +254,19 @@ A waybar module, for example:
 
 ## `lyrminal update`
 
-Checks GitHub for a newer release and installs it over the running binary, the same way as the in-app updater. The download is checked with `--version` before it replaces anything. It asks before installing.
+Switches to [Rhylo](https://github.com/BajekekButLost/rhylo), the same way as Install Rhylo in the app (see [Moving to Rhylo](README.md#moving-to-rhylo)). It installs the latest Rhylo release into the folder Lyrminal is in (or `~/.local/bin` when that folder isn't writable), checks it with `--version`, adds it to the app launcher, removes the Lyrminal binary and opens Rhylo in its own window when there's a graphical session. Your Lyrminal settings and library stay for Rhylo to bring over. It asks before changing anything.
 
 | Option | What it does |
 | --- | --- |
-| `-y`, `--yes` | Install without asking. Needed when stdin isn't a terminal |
-| `--check` | Only check. Exits with 0 when up to date, 1 when a new release is out and 2 when the check fails |
-| `--from-source` | Build the release on this machine with `cargo` instead of downloading the prebuilt binary. Needs `cargo` and `tar`. Used automatically when there's no prebuilt binary for your system |
-| `--version <vX.Y.Z>` | Install this release instead of the latest, even an older one |
-| `--force` | Install even when that version is already installed |
+| `-y`, `--yes` | Switch without asking. Needed when stdin isn't a terminal |
+| `--check` | Only show the latest Rhylo release. Exits with 1 while Lyrminal still has to be replaced and 2 when the check fails |
+| `--from-source` | Build Rhylo on this machine with `cargo` instead of downloading the prebuilt binary. Needs `cargo` and `tar`. Used automatically when there's no prebuilt binary for your system |
+| `--version <vX.Y.Z>` | Install this Rhylo release instead of the latest |
+| `--force` | Download Rhylo even when that version is already installed |
 
-Builds running from a `cargo build` `target/` folder don't update themselves. A running Lyrminal keeps the old version until you restart it.
+Builds running from a `cargo build` `target/` folder are never removed. A Lyrminal that is already running keeps going until you quit it.
+
+`update` is the only command that keeps working after the 30-day countdown ends. Every other command fails with a pointer to it, and during the last weeks they print a reminder on stderr.
 
 ## Talking to the running app
 

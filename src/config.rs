@@ -20,7 +20,6 @@ pub struct Config {
     pub sync: SyncConfig,
     pub controls: ControlsConfig,
     pub cache: CacheConfig,
-    pub updates: UpdatesConfig,
     pub general: GeneralConfig,
 }
 
@@ -33,22 +32,6 @@ pub struct GeneralConfig {
 impl Default for GeneralConfig {
     fn default() -> Self {
         Self { live_reload: true }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct UpdatesConfig {
-    pub check: bool,
-    pub auto_install: bool,
-}
-
-impl Default for UpdatesConfig {
-    fn default() -> Self {
-        Self {
-            check: true,
-            auto_install: false,
-        }
     }
 }
 
@@ -576,23 +559,6 @@ pub fn socket_path() -> PathBuf {
         (None, Some(run)) => run.join("lyrminal.sock"),
         _ => state_dir().join("lyrminal.sock"),
     }
-}
-
-pub fn relaunch_args() -> Vec<std::ffi::OsString> {
-    let mut args: Vec<std::ffi::OsString> = Vec::new();
-    let mut add = |flag: &str, value: Option<&PathBuf>| {
-        if let Some(v) = value {
-            args.push(flag.into());
-            args.push(v.into());
-        }
-    };
-    add("--base-directory", BASE_DIR.get());
-    add("--config", CONFIG_FILE.get());
-    add("--state-file", STATE_FILE.get());
-    add("--cache-dir", CACHE_DIR.get());
-    add("--library-dir", LIBRARY_DIR.get());
-    add("--socket", SOCKET.get());
-    args
 }
 
 fn user_dir(base_rel: &str, system: Option<PathBuf>) -> PathBuf {

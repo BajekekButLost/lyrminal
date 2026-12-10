@@ -141,7 +141,7 @@ async fn main() -> Result<()> {
     let server = ipc::serve(config::socket_path(), ipc_tx);
     let mut app = App::new(cfg, config_stamp, caps, player_tx, msg_tx);
     app.maybe_onboard(fresh);
-    app.enable_update_checks();
+    app.start_countdown(update::Countdown::load_or_start());
     let mut gfx = Graphics::default();
     let mut backdrop = term::Backdrop::default();
 
@@ -163,11 +163,9 @@ async fn main() -> Result<()> {
         eprintln!("lyrminal: the temporary base directory is {}", dir.display());
     }
     if result.is_ok()
-        && let Some(path) = app.restart_into.take()
+        && let Some(done) = app.open_rhylo.take()
     {
-        let e = update::restart(&path);
-        eprintln!("lyrminal: could not start {}: {e}", path.display());
-        std::process::exit(1);
+        update::hand_over(&done);
     }
     result
 }

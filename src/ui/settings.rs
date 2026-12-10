@@ -33,7 +33,7 @@ pub enum SettingsAction {
 
 pub const UPDATES_SECTION: &str = "Updates";
 pub const PRESET_KEY: &str = "appearance.preset";
-pub const UPDATE_LABEL: &str = "Lyrminal update";
+pub const UPDATE_LABEL: &str = "Switch to Rhylo";
 
 pub enum Kind {
     Toggle {
@@ -1018,24 +1018,10 @@ fn all_sections(cfg: &Config, pixel: bool) -> Vec<Section> {
         Section {
             title: UPDATES_SECTION,
             items: vec![
-                item(UPDATE_LABEL, "", Kind::Action(SettingsAction::Update)),
-                setting(
-                    "updates.check",
-                    "Check for updates",
-                    "Look for a new release on GitHub when Lyrminal starts and every 12 hours while it runs. Nothing is downloaded unless you install it or turn on automatic installs.",
-                    Kind::Toggle {
-                        get: |c| c.updates.check,
-                        set: |c, v| c.updates.check = v,
-                    },
-                ),
-                setting(
-                    "updates.autoInstall",
-                    "Install updates automatically",
-                    "Download and install a new release as soon as it is found. It takes over the next time Lyrminal starts, or right away if you restart from here.",
-                    Kind::Toggle {
-                        get: |c| c.updates.auto_install,
-                        set: |c, v| c.updates.auto_install = v,
-                    },
+                item(
+                    UPDATE_LABEL,
+                    "Lyrminal is now Rhylo, a native desktop app that still has this terminal view as `rhylo tui`. Lyrminal gets no more updates. Enter installs Rhylo, removes Lyrminal and opens Rhylo, which brings over your settings, syncs and library.",
+                    Kind::Action(SettingsAction::Update),
                 ),
             ],
         },

@@ -164,13 +164,6 @@ pub fn persisted(effective: &Config, base: &Config) -> Config {
     persisted_with(all(), effective, base)
 }
 
-pub fn relaunch_args() -> Vec<std::ffi::OsString> {
-    all()
-        .iter()
-        .flat_map(|o| ["--set".into(), format!("{}={}", o.key, o.value).into()])
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
