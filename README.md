@@ -1,5 +1,8 @@
 # Lyrminal
 
+> [!IMPORTANT]
+> **Lyrminal is deprecated.** It has been reworked into **[Rhylo](https://github.com/BajekekButLost/rhylo)**, a native desktop app that keeps this terminal view as `rhylo tui`. All development happens there now, and Lyrminal gets no more updates. Install Rhylo from [its repository](https://github.com/BajekekButLost/rhylo#installation). If you already have Lyrminal, press `U` in the app or run `lyrminal update` to [switch to Rhylo](#moving-to-rhylo).
+
 Synced lyrics in your terminal. Lyrminal follows whatever your MPRIS player is playing, finds word-synced lyrics for it and animates them line by line, word by word.
 
 <table>
@@ -27,7 +30,7 @@ Synced lyrics in your terminal. Lyrminal follows whatever your MPRIS player is p
 
 - [Features](#features)
 - [Requirements](#requirements)
-- [Installation](#installation)
+- [Moving to Rhylo](#moving-to-rhylo)
 - [Quick start](#quick-start)
 - [Command line](#command-line)
 - [Key bindings](#key-bindings)
@@ -63,8 +66,8 @@ Synced lyrics in your terminal. Lyrminal follows whatever your MPRIS player is p
 - **Mouse support**: wheel scrolling and clicking through lyrics, dialogs and settings.
 - **In-app settings** for everything, plus a short welcome tour on first launch.
 - **Cached lyrics**, so repeat plays need no requests.
-- **In-app updates**: get told about new releases and install them without leaving Lyrminal.
-- **Command line**: change settings, providers and the local library from a shell, show what's playing in a status bar, start with temporary settings and update, all with `lyrminal <command>`. See [CLI.md](CLI.md).
+- **One-step move to Rhylo**: install Rhylo, remove Lyrminal and open Rhylo without leaving the app.
+- **Command line**: change settings, providers and the local library from a shell, show what's playing in a status bar, start with temporary settings and switch to Rhylo, all with `lyrminal <command>`. See [CLI.md](CLI.md).
 
 ## Requirements
 
@@ -74,65 +77,21 @@ Synced lyrics in your terminal. Lyrminal follows whatever your MPRIS player is p
 - **A music player that speaks MPRIS**: Spotifast, Spotify, most browsers, mpv with an MPRIS plugin, and so on.
 - **Optional, for importing from the clipboard**: `wl-paste` (Wayland), `xclip` or `xsel`.
 
-## Installation
+## Moving to Rhylo
 
-### Install script
+Lyrminal no longer looks for its own updates. The first time this last version starts, it explains the move to [Rhylo](https://github.com/BajekekButLost/rhylo) and counts down from there:
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/BajekekButLost/lyrminal/main/install.sh | sh
-```
+- **First week**: Lyrminal works as before. "get Rhylo" in the status bar, `U` and Settings → Updates → Switch to Rhylo all open the switch dialog.
+- **After a week**: a reminder pops up over the lyrics with every new song, and every 5 minutes, until you switch. `lyrminal` commands print the same reminder.
+- **After 30 days**: Lyrminal stops showing lyrics and only shows the switch dialog. Every `lyrminal` command except `update` stops working.
 
-It downloads the latest release to `~/.local/bin/lyrminal`. Where there's no prebuilt binary (anything other than Linux x86_64), it builds from source with `cargo` instead. Run the same command again to update, or [update from inside the app](#updating).
+**Install Rhylo** in the dialog (or `lyrminal update` from a shell) does the whole move in one go:
 
-Pass options after `sh -s --`:
+1. Downloads the latest Rhylo release into the folder Lyrminal is in (or `~/.local/bin` when that folder isn't writable), checks it with `--version`, and adds Rhylo to the app launcher with its icon. Where there's no prebuilt binary (anything other than Linux x86_64), it builds Rhylo from source with `cargo`.
+2. Removes the Lyrminal binary. Your Lyrminal settings, sync choices, offsets and library stay where they are, so Rhylo can bring them over on its first start.
+3. Closes Lyrminal and opens Rhylo in its own window. Without a graphical session, Rhylo starts as `rhylo tui` in the same terminal.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/BajekekButLost/lyrminal/main/install.sh | sh -s -- --version v1.0.0 --dir ~/bin
-```
-
-| Option | What it does |
-| --- | --- |
-| `-v`, `--version <vX.Y.Z>` | Install a specific version instead of the latest |
-| `-d`, `--dir <path>` | Install somewhere other than `~/.local/bin` |
-| `-s`, `--from-source` | Build with `cargo` even when a prebuilt binary exists |
-| `-f`, `--force` | Reinstall even if that version is already installed |
-
-`LYRMINAL_VERSION` and `LYRMINAL_INSTALL_DIR` work the same as `--version` and `--dir`.
-
-### Prebuilt binary
-
-Download `lyrminal-vX.Y.Z-x86_64-linux` from the [latest release](https://github.com/BajekekButLost/lyrminal/releases/latest), then:
-
-```sh
-chmod +x lyrminal-v*-x86_64-linux
-mv lyrminal-v*-x86_64-linux ~/.local/bin/lyrminal
-lyrminal --version
-```
-
-Only Linux x86_64 binaries are published. On anything else, build from source.
-
-### From source
-
-You need a recent stable Rust toolchain (edition 2024).
-
-```sh
-git clone https://github.com/BajekekButLost/lyrminal.git
-cd lyrminal
-cargo install --path . --locked
-```
-
-To update, pull and run the same `cargo install` command again.
-
-### Updating
-
-Lyrminal looks for a new release on GitHub when it starts and every 12 hours while it runs. When one is out, it says so and shows "update vX.Y.Z" in the status bar. Press `U` (or click that) to open Settings → Updates, then Enter to download it. The download is checked with `--version` before it replaces the running copy, and Enter once more restarts into the new version. Otherwise the new version starts the next time you open Lyrminal.
-
-- **Check for updates** (on by default): turn it off and Lyrminal never contacts GitHub on its own. Enter on "Lyrminal update" still checks by hand.
-- **Install updates automatically** (off by default): download and install a new release as soon as it is found.
-
-In-app updates need a prebuilt binary for your system (Linux x86_64) and write access to the folder Lyrminal is in. Builds running from a `cargo build` `target/` folder don't update themselves; pull and rebuild them instead.
-
-From a shell, `lyrminal update` does the same, and `lyrminal update --from-source` builds the release on your machine with `cargo` instead. It also works where there's no prebuilt binary. See [CLI.md](CLI.md#lyrminal-update) for its options.
+Builds running from a `cargo build` `target/` folder are never removed. See [CLI.md](CLI.md#lyrminal-update) for the options of `lyrminal update`.
 
 ## Quick start
 
@@ -163,7 +122,7 @@ Commands:
 - `providers`: order, turn on/off and configure the lyrics providers.
 - `library`: add, list, change, remove and use the syncs in your local library.
 - `now-playing`: print what's playing and the line being sung, once or continuously for status bars.
-- `update`: install the latest release, or build it from source.
+- `update`: switch to Rhylo: install it, remove Lyrminal and open Rhylo.
 - `paths`: show where Lyrminal keeps its files.
 
 Options choose other locations for the config file, the state file, the cache and the library (`--config`, `--state-file`, `--cache-dir`, `--library-dir`, `--base-directory`). Others start the app with temporary settings that are locked in the app and never saved (`--set`, `--renderer`, `--style`, `--preset`, `--player`, `--offset`, `--no-controls`).
@@ -336,6 +295,7 @@ Press `p` to pick from the players that are running right now.
 | --- | --- |
 | `~/.config/lyrminal/config.json` | Settings, including your Spicy Lyrics API key if you set one |
 | `~/.local/state/lyrminal/state.json` | Per-track offsets, chosen syncs and the welcome tour status |
+| `~/.local/state/lyrminal/rhylo.json` | When the countdown to the [move to Rhylo](#moving-to-rhylo) started. It always stays here, even with `--base-directory` |
 | `~/.cache/lyrminal/` | Cached lyrics and lookups |
 | `~/.local/share/lyrminal/library/` | Your saved syncs: an `index.json` plus a copy of each file in its original format |
 | `$XDG_RUNTIME_DIR/lyrminal.sock` | The socket the running app answers `lyrminal` commands on |

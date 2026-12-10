@@ -130,6 +130,17 @@ pub(crate) fn spinner(app: &App) -> &'static str {
 
 pub fn draw(f: &mut Frame, app: &mut App, now: Instant, dt: f64) -> DrawOutput {
     let theme = app.theme;
+    if app.locked() {
+        paint_background(f, &theme);
+        let mut hits = UiHits::default();
+        draw_rhylo(f, app, &mut hits);
+        app.ui = hits;
+        return DrawOutput {
+            art: None,
+            links: Vec::new(),
+            pixel: false,
+        };
+    }
     let pixel = app.pixel_active();
     if !pixel {
         paint_background(f, &theme);
@@ -168,6 +179,9 @@ pub fn draw(f: &mut Frame, app: &mut App, now: Instant, dt: f64) -> DrawOutput {
     if let Some(panel) = guide_area {
         onboarding::draw(f, app, panel, &mut hits);
     }
+    if app.nag_visible(now) {
+        draw_nag(f, app, lyrics_area, &mut hits);
+    }
     let overlay_open = !matches!(app.overlay, Overlay::None);
     if overlay_open {
         hits = UiHits::default();
@@ -179,6 +193,7 @@ pub fn draw(f: &mut Frame, app: &mut App, now: Instant, dt: f64) -> DrawOutput {
         Overlay::Players { .. } => draw_players(f, app, &mut hits),
         Overlay::Syncs(_) => draw_syncs(f, app, &mut hits),
         Overlay::Library(_) => draw_library(f, app, &mut hits),
+        Overlay::Rhylo => draw_rhylo(f, app, &mut hits),
     }
     app.ui = hits;
     DrawOutput {
@@ -479,8 +494,8 @@ fn draw_status(f: &mut Frame, app: &App, area: Rect, hits: &mut UiHits) {
     if app.follow.manual {
         right_parts.push(("scrolling · f to follow".into(), Some(Action::Follow)));
     }
-    if let Some(hint) = app.update.hint() {
-        right_parts.push((hint, Some(Action::Updates)));
+    if app.countdown.is_some() || app.rhylo.busy() {
+        right_parts.push((app.rhylo.hint(), Some(Action::Rhylo)));
     }
     right_parts.push(("? help".into(), Some(Action::Help)));
     let joined = right_parts.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join(" · ");
@@ -588,6 +603,113 @@ fn draw_help(f: &mut Frame, theme: &Theme, pixel: bool, hits: &mut UiHits) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
+fn draw_rhylo(f: &mut Frame, app: &App, hits: &mut UiHits) {
+    let theme = &app.theme;
+    let locked = app.locked();
+    let (inner, bg) = modal(f, theme, "Lyrminal is now Rhylo", 76, 20, hits);
+    let strong = Style::default().fg(theme.accent.to_color()).bg(bg.to_color()).add_modifier(Modifier::BOLD);
+    let deadline = crate::update::deadline(app.countdown.as_ref());
+    let body = vec![
+        Line::default(),
+        Line::from(Span::styled("The rework is done.", strong)),
+        Line::from(Span::styled(
+            "Rhylo is Lyrminal rebuilt as a native desktop app. The terminal view you know is still there: run `rhylo tui`.",
+            panel_ink(theme, bg, 0.9),
+        )),
+        Line::default(),
+        Line::from(Span::styled(
+            "On its first start Rhylo brings over your settings, sync choices, offsets and library.",
+            panel_ink(theme, bg, 0.7),
+        )),
+        Line::default(),
+        Line::from(Span::styled(deadline, if locked { strong } else { panel_ink(theme, bg, 0.9) })),
+    ];
+    let [body_area, status_area, _, buttons_area, _, link_area] = Layout::vertical([
+        Constraint::Min(4),
+        Constraint::Length(2),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+    f.render_widget(Paragraph::new(body).wrap(Wrap { trim: true }), body_area);
+    f.render_widget(
+        Paragraph::new(app.rhylo.line())
+            .style(panel_ink(theme, bg, 0.6))
+            .wrap(Wrap { trim: true }),
+        status_area,
+    );
+    let primary = format!(" {} ", app.rhylo.button());
+    let secondary = if locked { " Quit q " } else { " Later Esc " };
+    let pw = UnicodeWidthStr::width(primary.as_str()) as u16;
+    let sw = UnicodeWidthStr::width(secondary) as u16;
+    let gap = 3u16;
+    let button_bg = bg.mix(theme.text, 0.12);
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(
+                primary,
+                Style::default()
+                    .fg(bg.to_color())
+                    .bg(theme.accent.to_color())
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" ".repeat(gap as usize), panel_ink(theme, bg, 0.5)),
+            Span::styled(secondary, panel_ink(theme, button_bg, 0.85)),
+        ])),
+        buttons_area,
+    );
+    hits.push(row_rect(buttons_area.x, buttons_area.y, pw), Target::Row(0), buttons_area);
+    hits.push(row_rect(buttons_area.x + pw + gap, buttons_area.y, sw), Target::Back, buttons_area);
+    f.render_widget(
+        Paragraph::new(Span::styled(crate::update::PAGE, panel_ink(theme, bg, 0.45))),
+        link_area,
+    );
+}
+
+fn draw_nag(f: &mut Frame, app: &App, area: Rect, hits: &mut UiHits) {
+    let theme = &app.theme;
+    let h = 4u16;
+    let w = 68u16.min(area.width.saturating_sub(4));
+    if w < 24 || area.height < h + 2 {
+        return;
+    }
+    let rect = Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + area.height - h - 1,
+        width: w,
+        height: h,
+    };
+    let (bg, style) = panel(theme);
+    f.render_widget(Clear, rect);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(theme.accent.to_color()).bg(bg.to_color()))
+        .title(Span::styled(
+            " Lyrminal is now Rhylo ",
+            Style::default().fg(theme.accent.to_color()).add_modifier(Modifier::BOLD),
+        ))
+        .style(style);
+    let inner = block.inner(rect);
+    f.render_widget(block, rect);
+    let room = inner.width.saturating_sub(2) as usize;
+    let days = app.countdown.as_ref().map(|c| c.days_left()).unwrap_or(0);
+    let lines = vec![
+        Line::from(Span::styled(
+            truncate(&format!("The desktop rework is out. Lyrics stop here in {}.", crate::update::days(days)), room),
+            panel_ink(theme, bg, 0.9),
+        )),
+        Line::from(Span::styled(
+            truncate("Press U or click here to install Rhylo", room),
+            Style::default().fg(theme.accent.to_color()).bg(bg.to_color()).add_modifier(Modifier::BOLD),
+        )),
+    ];
+    f.render_widget(Paragraph::new(lines).alignment(ratatui::layout::Alignment::Center), inner);
+    hits.push(rect, Target::Action(Action::Rhylo), f.area());
+}
+
 fn draw_settings(f: &mut Frame, app: &App, hits: &mut UiHits) {
     let Overlay::Settings(state) = &app.overlay else { return };
     let theme = &app.theme;
@@ -655,7 +777,7 @@ fn draw_settings(f: &mut Frame, app: &App, hits: &mut UiHits) {
             };
             format!("{shown}▏")
         } else if matches!(it.kind, Kind::Action(settings::SettingsAction::Update)) {
-            app.update.value()
+            app.rhylo.value()
         } else if is_sel && matches!(it.kind, Kind::Choice { .. } | Kind::Number { .. } | Kind::Preset { .. }) {
             format!("‹ {} ›", settings::value_text(&app.cfg, &it.kind))
         } else {
@@ -699,15 +821,13 @@ fn draw_settings(f: &mut Frame, app: &App, hits: &mut UiHits) {
             settings::SettingsAction::ResetDefaults => "reset every setting and API key",
             settings::SettingsAction::PickPlayer => "pick a player",
             settings::SettingsAction::Onboarding => "start the welcome tour",
-            settings::SettingsAction::Update => "update Lyrminal",
+            settings::SettingsAction::Update => "switch to Rhylo",
         };
         format!("Press y or click it again to {what}, any other key to cancel.")
     } else if state.editing.is_some() && items.get(selected).is_some_and(|i| matches!(i.kind, Kind::Text { folder: true, .. })) {
         "Type or paste a folder, Tab to complete it, Enter to save, Esc to cancel, Ctrl-U to clear.".to_string()
     } else if state.editing.is_some() {
         "Type or paste, Enter to save, Esc to cancel, Ctrl-U to clear.".to_string()
-    } else if items.get(selected).is_some_and(|i| matches!(i.kind, Kind::Action(settings::SettingsAction::Update))) {
-        app.update.desc()
     } else {
         items
             .get(selected)

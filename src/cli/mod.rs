@@ -127,7 +127,7 @@ pub enum Command {
     NowPlaying(now_playing::NowPlayingArgs),
     #[command(about = "Add, list, change and remove the syncs in the local library")]
     Library(library::LibraryArgs),
-    #[command(about = "Check for a new release and install it")]
+    #[command(about = "Switch to Rhylo: install it, remove Lyrminal and open Rhylo")]
     Update(update::UpdateArgs),
 }
 
@@ -237,7 +237,24 @@ pub fn read_value(value: Option<String>, what: &str) -> String {
     }
 }
 
+fn sunset() {
+    let countdown = crate::update::Countdown::load_or_start();
+    match countdown.phase() {
+        crate::update::Phase::Locked => {
+            fail("Lyrminal has been replaced by Rhylo and no longer works, run `lyrminal update` to switch to it")
+        }
+        crate::update::Phase::Nag => eprintln!(
+            "lyrminal: Lyrminal is now Rhylo and stops working in {}, run `lyrminal update` to switch",
+            crate::update::days(countdown.days_left())
+        ),
+        crate::update::Phase::Notice => {}
+    }
+}
+
 pub async fn run(command: Command) -> i32 {
+    if !matches!(command, Command::Update(_)) {
+        sunset();
+    }
     match command {
         Command::Paths(args) => paths::run(args),
         Command::Settings(args) => settings::run(args),

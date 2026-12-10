@@ -2,63 +2,41 @@ use std::io::Write;
 
 use clap::Args;
 
-use crate::update::{self, CURRENT, Release};
+use crate::update::{self, Plan, Release, Stage};
 
 #[derive(Args, Debug)]
 pub struct UpdateArgs {
-    #[arg(short, long, help = "Install without asking")]
+    #[arg(short, long, help = "Switch without asking")]
     pub yes: bool,
-    #[arg(long, help = "Only check: exit with 0 when up to date, 1 when a new release is out and 2 when the check fails")]
+    #[arg(long, help = "Only show the Rhylo release: exit with 1 while Lyrminal still has to be replaced by it and 2 when the check fails")]
     pub check: bool,
-    #[arg(long, conflicts_with = "check", help = "Build the release on this machine with cargo instead of downloading the prebuilt binary")]
+    #[arg(long, conflicts_with = "check", help = "Build Rhylo on this machine with cargo instead of downloading the prebuilt binary")]
     pub from_source: bool,
-    #[arg(long = "version", value_name = "vX.Y.Z", conflicts_with = "check", help = "Install this release instead of the latest, even an older one")]
+    #[arg(long = "version", value_name = "vX.Y.Z", conflicts_with = "check", help = "Install this Rhylo release instead of the latest")]
     pub version: Option<String>,
-    #[arg(long, conflicts_with = "check", help = "Install even when that version is already installed")]
+    #[arg(long, conflicts_with = "check", help = "Download Rhylo even when that version is already installed")]
     pub force: bool,
 }
 
-async fn pick(client: &reqwest::Client, args: &UpdateArgs) -> Result<Option<Release>, String> {
-    let Some(v) = &args.version else {
-        if args.force {
-            return update::fetch(client, None).await;
-        }
-        return update::check(client).await;
+async fn pick(client: &reqwest::Client, version: Option<&str>) -> Result<Release, String> {
+    let Some(v) = version else {
+        return update::fetch(client, None).await?.ok_or_else(|| "Rhylo has no release yet".into());
     };
     let tag = format!("v{}", v.trim().trim_start_matches(['v', 'V']));
     if update::parse_version(&tag).is_none() {
         return Err(format!("“{v}” is not a version like v1.2.3"));
     }
-    match update::fetch(client, Some(&tag)).await? {
-        Some(r) if r.version == CURRENT && !args.force => {
-            println!("Lyrminal v{CURRENT} is already installed");
-            Ok(None)
-        }
-        Some(r) => Ok(Some(r)),
-        None => Err(format!("there is no release {tag}")),
-    }
+    update::fetch(client, Some(&tag)).await?.ok_or_else(|| format!("there is no Rhylo release {tag}"))
 }
 
-async fn build(client: &reqwest::Client, release: &Release) -> Result<std::path::PathBuf, String> {
-    eprintln!("Downloading and building Lyrminal v{} from source, this can take a few minutes", release.version);
-    update::build_from_source(client, release, |_, _| {}).await
-}
-
-async fn check_only() -> i32 {
-    match update::check(&crate::providers::http_client()).await {
-        Ok(Some(r)) => {
-            describe(&r);
-            1
-        }
-        Ok(None) => {
-            println!("Lyrminal v{CURRENT} is up to date");
-            0
-        }
-        Err(e) => {
-            eprintln!("lyrminal: could not check for updates: {e}");
-            2
-        }
+fn describe(release: &Release) {
+    println!("Lyrminal is now Rhylo, a native desktop app. The terminal view lives on as `rhylo tui`.");
+    if release.summary.is_empty() {
+        println!("Rhylo v{} is out", release.version);
+    } else {
+        println!("Rhylo v{}: {}", release.version, release.summary);
     }
+    println!("Release notes: {}", release.url);
 }
 
 fn progress(done: u64, total: u64) {
@@ -74,76 +52,92 @@ fn ask(release: &Release, yes: bool) -> bool {
         return true;
     }
     if super::stdin_piped() {
-        super::fail("pass -y to install without being asked");
+        super::fail("pass -y to switch without being asked");
     }
-    super::confirm(&format!("Install Lyrminal v{}?", release.version))
+    super::confirm(&format!("Install Rhylo v{} and remove Lyrminal?", release.version))
 }
 
-async fn install_binary(client: &reqwest::Client, release: &Release) -> Result<std::path::PathBuf, String> {
-    let mut shown = None;
-    let result = update::install(client, release, |done, total| {
-        let pct = (total > 0).then(|| done * 100 / total);
-        if pct != shown || total == 0 {
-            shown = pct;
-            progress(done, total);
+async fn check_only() -> i32 {
+    match pick(&crate::providers::http_client(), None).await {
+        Ok(release) => {
+            describe(&release);
+            println!("Run `lyrminal update` to switch to it");
+            1
         }
-    })
-    .await;
-    eprintln!();
-    result
-}
-
-fn describe(release: &Release) {
-    if update::is_newer(&release.version, CURRENT) {
-        println!("Lyrminal v{} is out (you have v{CURRENT})", release.version);
-    } else if release.version == CURRENT {
-        println!("Lyrminal v{CURRENT} again");
-    } else {
-        println!("Lyrminal v{} (you have v{CURRENT})", release.version);
+        Err(e) => {
+            eprintln!("lyrminal: could not look up Rhylo: {e}");
+            2
+        }
     }
-    if !release.summary.is_empty() {
-        println!("{}", release.summary);
-    }
-    println!("Release notes: {}", release.url);
 }
 
 pub async fn run(args: UpdateArgs) -> i32 {
     if args.check {
         return check_only().await;
     }
-    if let Err(e) = update::install_path() {
-        super::fail(e);
-    }
     let client = crate::providers::http_client();
-    let release = match pick(&client, &args).await {
-        Ok(Some(r)) => r,
-        Ok(None) if args.version.is_some() => return 0,
-        Ok(None) if args.force => super::fail("there is no release yet"),
-        Ok(None) => {
-            println!("Lyrminal v{CURRENT} is up to date");
-            return 0;
-        }
-        Err(e) => super::fail(format!("could not check for updates: {e}")),
+    let release = match pick(&client, args.version.as_deref()).await {
+        Ok(r) => r,
+        Err(e) => super::fail(format!("could not look up Rhylo: {e}")),
     };
     describe(&release);
+    let dir = update::install_dir().unwrap_or_else(|e| super::fail(e));
+    println!(
+        "This installs Rhylo in {}, removes Lyrminal and opens Rhylo. Lyrminal's settings and library stay, so Rhylo can bring them over.",
+        dir.display()
+    );
     let from_source = args.from_source || release.asset.is_none();
     if !args.from_source && from_source {
-        eprintln!("lyrminal: there is no prebuilt binary for this system, so it will be built from source");
+        eprintln!("lyrminal: there is no prebuilt Rhylo for this system, so it will be built from source");
     }
     if from_source && !update::has_cargo() {
         super::fail("building needs cargo, install Rust from https://rustup.rs");
     }
     if !ask(&release, args.yes) {
-        println!("Nothing was installed");
+        println!("Nothing was changed");
         return 1;
     }
-    let installed = if from_source { build(&client, &release).await } else { install_binary(&client, &release).await };
-    match installed {
-        Ok(path) => {
-            println!("Installed Lyrminal v{} at {}", release.version, path.display());
-            println!("A running Lyrminal keeps the old version until you restart it");
+    let version = release.version.clone();
+    let plan = Plan {
+        release: Some(release),
+        from_source: args.from_source,
+        force: args.force,
+    };
+    let mut shown = None;
+    let mut downloading = false;
+    let result = update::switch(&client, &plan, |stage| match stage {
+        Stage::Progress { done, total } => {
+            let pct = (total > 0).then(|| done * 100 / total);
+            if pct != shown || total == 0 {
+                shown = pct;
+                downloading = true;
+                progress(done, total);
+            }
+        }
+        Stage::Building => {
+            if std::mem::take(&mut downloading) {
+                eprintln!();
+            }
+            eprintln!("Building Rhylo v{version} from source, this can take a few minutes");
+        }
+        Stage::Finishing => {
+            if std::mem::take(&mut downloading) {
+                eprintln!();
+            }
+        }
+        Stage::Found(_) => {}
+    })
+    .await;
+    match result {
+        Ok(done) => {
+            update::print_summary(&done);
+            if update::has_display() && update::open_window(&done.rhylo).is_ok() {
+                println!("Rhylo is opening in its own window. Run `rhylo tui` for the terminal view.");
+            } else {
+                println!("Start it with `rhylo`, or `rhylo tui` for the terminal view");
+            }
             0
         }
-        Err(e) => super::fail(format!("the update failed: {e}")),
+        Err(e) => super::fail(format!("could not switch to Rhylo: {e}")),
     }
 }
